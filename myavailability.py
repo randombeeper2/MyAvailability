@@ -146,7 +146,7 @@ def check_recurring_conflicts(slot_time, meeting_duration, extended_busy_times,
     return conflicts
 
 def suggest_available_times(busy_times, extended_busy_times, start_date, end_date, extended_end_date,
-                          work_start_hour=9, work_end_hour=17, 
+                          work_start_hour=8, work_end_hour=17, 
                           meeting_duration_minutes=60, summary_mode=False,
                           check_recurring=False, recurrence_pattern='weekly', recurrence_count=None):
     """
@@ -163,7 +163,7 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
     if summary_mode:
         print(f"Available blocks that can accommodate a {meeting_duration_minutes}-minute meeting:")
     else:
-        print(f"Looking for {meeting_duration_minutes}-minute slots between {work_start_hour}:00 AM and {work_end_hour}:00 PM")
+        print(f"Looking for {meeting_duration_minutes}-minute slots between {work_start_hour}:00 and {work_end_hour}:00")
     
     available_slots = []
     meeting_duration = timedelta(minutes=meeting_duration_minutes)
@@ -316,6 +316,10 @@ def main():
                        help="Days to look ahead for recurring conflicts (default: 90)")
     parser.add_argument("-c", "--count", type=int,
                        help="Number of recurring occurrences to check (default: check until lookhead date)")
+    parser.add_argument("--start-time", type=int, default=8,
+                       help="Start of time window (hour in 24-hour format, default: 8)")
+    parser.add_argument("--end-time", type=int, default=17,
+                       help="End of time window (hour in 24-hour format, default: 17)")
     
     args = parser.parse_args()
     
@@ -327,12 +331,25 @@ def main():
     if args.days <= 0:
         print("Error: Days must be a positive number")
         sys.exit(1)
+        
+    if args.start_time < 0 or args.start_time > 23:
+        print("Error: Start time must be between 0 and 23")
+        sys.exit(1)
+        
+    if args.end_time < 0 or args.end_time > 23:
+        print("Error: End time must be between 0 and 23")
+        sys.exit(1)
+        
+    if args.start_time >= args.end_time:
+        print("Error: Start time must be before end time")
+        sys.exit(1)
     
     print("Outlook Calendar Availability Checker")
     print("=====================================")
     mode_desc = "time blocks" if args.summary else "individual slots"
     recurring_desc = f" (checking {args.pattern} recurring conflicts)" if args.recurring else ""
-    print(f"Looking for {args.duration}-minute meeting {mode_desc} over the next {args.days} weekdays{recurring_desc}")
+    time_window = f" between {args.start_time}:00-{args.end_time}:00"
+    print(f"Looking for {args.duration}-minute meeting {mode_desc} over the next {args.days} weekdays{time_window}{recurring_desc}")
     
     # Get appointments from Outlook
     extended_lookhead = args.lookhead if args.recurring else None
@@ -354,8 +371,8 @@ def main():
         start_date, 
         end_date,
         extended_end_date,
-        work_start_hour=9,    # 9 AM
-        work_end_hour=17,     # 5 PM
+        work_start_hour=args.start_time,
+        work_end_hour=args.end_time,
         meeting_duration_minutes=args.duration,
         summary_mode=args.summary,
         check_recurring=args.recurring,

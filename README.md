@@ -19,6 +19,9 @@ python script.py 15 -d 3
 # Biweekly 1-hour meeting, check 12 weeks ahead
 python script.py 60 -r -p biweekly -l 84
 
+# 1-hour biweekly morning meeting, check 3 months for conflicts
+python script.py 60 -r -p biweekly -l 90
+
 # Summary view with weekly recurring conflict check
 python script.py 60 -s -r -p weekly
 
@@ -39,3 +42,18 @@ python script.py 30 -r -p biweekly -l 60
 
 # Find 2-hour blocks in next 2 weeks with no recurring conflicts
 python script.py 120 -s -r -d 10 -l 90
+
+# Morning slots only (8 AM - 12 PM), biweekly recurring
+python script.py 60 -r -p biweekly --start-time 8 --end-time 12
+
+# Early morning slots (8 AM - 10 AM), biweekly recurring  
+python script.py 60 -r -p biweekly --start-time 8 --end-time 10
+
+# Mid-morning slots (9 AM - 11 AM), biweekly recurring
+python script.py 30 -r -p biweekly --start-time 9 --end-time 11
+
+# Afternoon slots only (1 PM - 5 PM), biweekly recurring
+python script.py 60 -r -p biweekly --start-time 13 --end-time 17
+
+# Extended morning window (7 AM - 1 PM), biweekly recurring
+python script.py 90 -r -p biweekly --start-time 7 --end-time 13

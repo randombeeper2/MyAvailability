@@ -18,9 +18,10 @@ def get_next_weekdays(num_weekdays):
     
     return min(days), max(days) + timedelta(days=1)
 
-def get_outlook_appointments(days_ahead=None, weekdays_only=True):
+def get_outlook_appointments(days_ahead=None, weekdays_only=True, extended_lookhead=None):
     """
     Retrieve appointments from Outlook for the specified period
+    extended_lookhead: additional days to check for recurring meeting conflicts
     """
     try:
         # Connect to Outlook
@@ -34,19 +35,29 @@ def get_outlook_appointments(days_ahead=None, weekdays_only=True):
             start_date = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
             end_date = start_date + timedelta(days=days_ahead or 7)
         
-        period_desc = f"next {days_ahead} weekdays" if weekdays_only else f"next {days_ahead or 7} days"
-        print(f"Checking calendar for {period_desc} ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})")
+        # Extended end date for checking recurring conflicts
+        extended_end_date = end_date
+        if extended_lookhead:
+            extended_end_date = start_date + timedelta(days=extended_lookhead)
         
-        # Get appointments in date range
+        period_desc = f"next {days_ahead} weekdays" if weekdays_only else f"next {days_ahead or 7} days"
+        if extended_lookhead:
+            print(f"Checking calendar for {period_desc} ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})")
+            print(f"Also checking for recurring conflicts up to {extended_end_date.strftime('%Y-%m-%d')}")
+        else:
+            print(f"Checking calendar for {period_desc} ({start_date.strftime('%Y-%m-%d')} to {end_date.strftime('%Y-%m-%d')})")
+        
+        # Get appointments in date range (including extended range for recurring check)
         appointments = calendar.Items
         appointments.Sort("[Start]")
         appointments.IncludeRecurrences = True
         
-        # Filter appointments by date range
-        restriction = f"[Start] >= '{start_date.strftime('%m/%d/%Y')}' AND [Start] < '{end_date.strftime('%m/%d/%Y')}'"
+        # Filter appointments by date range (use extended range)
+        restriction = f"[Start] >= '{start_date.strftime('%m/%d/%Y')}' AND [Start] < '{extended_end_date.strftime('%m/%d/%Y')}'"
         filtered_appointments = appointments.Restrict(restriction)
         
         busy_times = []
+        extended_busy_times = []  # For the extended period
         
         print("\n=== EXISTING APPOINTMENTS ===")
         for appointment in filtered_appointments:
@@ -65,27 +76,90 @@ def get_outlook_appointments(days_ahead=None, weekdays_only=True):
             else:
                 end_dt = parser.parse(str(end_time)).replace(tzinfo=None)
             
-            busy_times.append((start_dt, end_dt))
-            print(f"• {start_dt.strftime('%a %m/%d %I:%M %p')} - {end_dt.strftime('%I:%M %p')}: {subject}")
+            # Add to appropriate lists
+            if start_dt < end_date:
+                busy_times.append((start_dt, end_dt))
+                print(f"• {start_dt.strftime('%a %m/%d %I:%M %p')} - {end_dt.strftime('%I:%M %p')}: {subject}")
+            
+            # Always add to extended list for recurring conflict checking
+            extended_busy_times.append((start_dt, end_dt))
         
-        return busy_times, start_date, end_date
+        return busy_times, extended_busy_times, start_date, end_date, extended_end_date
         
     except Exception as e:
         print(f"Error accessing Outlook: {e}")
         print("Make sure Outlook is running and you have the pywin32 library installed.")
         print("Install with: pip install pywin32")
-        return [], None, None
+        return [], [], None, None, None
 
-def suggest_available_times(busy_times, start_date, end_date, 
-                          work_start_hour=9, work_end_hour=17, 
-                          meeting_duration_minutes=60, summary_mode=False):
+def check_recurring_conflicts(slot_time, meeting_duration, extended_busy_times, 
+                            recurrence_pattern, extended_end_date, recurrence_count=None):
     """
-    Suggest available time slots based on busy times
+    Check if a proposed time slot would conflict with existing appointments
+    when scheduled as a recurring meeting.
+    
+    recurrence_pattern: 'daily', 'weekly', 'biweekly', 'monthly'
+    recurrence_count: number of occurrences to check (if None, checks until extended_end_date)
+    """
+    conflicts = []
+    slot_end_time = slot_time + meeting_duration
+    
+    # Calculate recurrence delta
+    if recurrence_pattern == 'daily':
+        delta = timedelta(days=1)
+    elif recurrence_pattern == 'weekly':
+        delta = timedelta(weeks=1)
+    elif recurrence_pattern == 'biweekly':
+        delta = timedelta(weeks=2)
+    elif recurrence_pattern == 'monthly':
+        delta = timedelta(days=30)  # Approximate
+    else:
+        return []  # Invalid pattern
+    
+    current_occurrence = slot_time
+    occurrence_count = 0
+    
+    while (current_occurrence < extended_end_date and 
+           (recurrence_count is None or occurrence_count < recurrence_count)):
+        
+        current_end = current_occurrence + meeting_duration
+        
+        # Check for conflicts with this occurrence
+        for busy_start, busy_end in extended_busy_times:
+            # Skip weekends for weekly/biweekly patterns
+            if recurrence_pattern in ['weekly', 'biweekly'] and current_occurrence.weekday() >= 5:
+                break
+                
+            # Check for overlap
+            if (current_occurrence < busy_end and current_end > busy_start):
+                conflicts.append({
+                    'occurrence_date': current_occurrence,
+                    'conflict_start': busy_start,
+                    'conflict_end': busy_end,
+                    'occurrence_number': occurrence_count + 1
+                })
+                break
+        
+        current_occurrence += delta
+        occurrence_count += 1
+    
+    return conflicts
+
+def suggest_available_times(busy_times, extended_busy_times, start_date, end_date, extended_end_date,
+                          work_start_hour=9, work_end_hour=17, 
+                          meeting_duration_minutes=60, summary_mode=False,
+                          check_recurring=False, recurrence_pattern='weekly', recurrence_count=None):
+    """
+    Suggest available time slots based on busy times, with optional recurring conflict checking
     """
     if not start_date or not end_date:
         return []
     
     print(f"\n=== AVAILABLE TIME SUGGESTIONS ===")
+    print(f"\n======= MOUNTAIN TIMEZONE ========")
+    if check_recurring:
+        print(f"Checking for {recurrence_pattern} recurring meeting conflicts")
+    
     if summary_mode:
         print(f"Available blocks that can accommodate a {meeting_duration_minutes}-minute meeting:")
     else:
@@ -177,20 +251,47 @@ def suggest_available_times(busy_times, start_date, end_date,
                         available_today.append(current_time)
                         current_time += timedelta(minutes=30)
         
-        # Display results for today
+        # Display results for today with recurring conflict checking
         if summary_mode:
             if available_blocks:
                 for block_start, block_end in available_blocks:
                     duration_minutes = int((block_end - block_start).total_seconds() / 60)
-                    print(f"  ✓ {block_start.strftime('%I:%M %p')} - {block_end.strftime('%I:%M %p')} ({duration_minutes} min available)")
+                    conflict_info = ""
+                    if check_recurring:
+                        conflicts = check_recurring_conflicts(
+                            block_start, meeting_duration, extended_busy_times,
+                            recurrence_pattern, extended_end_date, recurrence_count
+                        )
+                        if conflicts:
+                            conflict_info = f" ⚠️ RECURRING CONFLICTS: {len(conflicts)} future occurrences"
+                    
+                    print(f"  ✓ {block_start.strftime('%I:%M %p')} - {block_end.strftime('%I:%M %p')} ({duration_minutes} min available){conflict_info}")
             else:
                 print("  No available blocks found")
         else:
             if available_today:
-                for slot in available_today[:6]:  # Show first 6 slots
+                slots_to_show = available_today[:6] if not check_recurring else available_today
+                for slot in slots_to_show:
                     end_time = slot + meeting_duration
-                    print(f"  ✓ {slot.strftime('%I:%M %p')} - {end_time.strftime('%I:%M %p')}")
-                if len(available_today) > 6:
+                    conflict_info = ""
+                    
+                    if check_recurring:
+                        conflicts = check_recurring_conflicts(
+                            slot, meeting_duration, extended_busy_times,
+                            recurrence_pattern, extended_end_date, recurrence_count
+                        )
+                        if conflicts:
+                            conflict_info = f" ⚠️ {len(conflicts)} recurring conflicts"
+                            # Show first conflict detail
+                            first_conflict = conflicts[0]
+                            conflict_date = first_conflict['occurrence_date'].strftime('%m/%d')
+                            conflict_info += f" (first: {conflict_date})"
+                        else:
+                            conflict_info = " ✓ No recurring conflicts"
+                    
+                    print(f"  ✓ {slot.strftime('%I:%M %p')} - {end_time.strftime('%I:%M %p')}{conflict_info}")
+                
+                if not check_recurring and len(available_today) > 6:
                     print(f"  ... and {len(available_today) - 6} more slots")
             else:
                 print("  No available slots found")
@@ -207,6 +308,14 @@ def main():
                        help="Number of weekdays to look ahead (default: 7)")
     parser.add_argument("-s", "--summary", action="store_true",
                        help="Summary mode: show available time blocks instead of individual slots")
+    parser.add_argument("-r", "--recurring", action="store_true",
+                       help="Check for recurring meeting conflicts")
+    parser.add_argument("-p", "--pattern", choices=['daily', 'weekly', 'biweekly', 'monthly'], 
+                       default='weekly', help="Recurrence pattern (default: weekly)")
+    parser.add_argument("-l", "--lookhead", type=int, default=90,
+                       help="Days to look ahead for recurring conflicts (default: 90)")
+    parser.add_argument("-c", "--count", type=int,
+                       help="Number of recurring occurrences to check (default: check until lookhead date)")
     
     args = parser.parse_args()
     
@@ -222,10 +331,13 @@ def main():
     print("Outlook Calendar Availability Checker")
     print("=====================================")
     mode_desc = "time blocks" if args.summary else "individual slots"
-    print(f"Looking for {args.duration}-minute meeting {mode_desc} over the next {args.days} weekdays")
+    recurring_desc = f" (checking {args.pattern} recurring conflicts)" if args.recurring else ""
+    print(f"Looking for {args.duration}-minute meeting {mode_desc} over the next {args.days} weekdays{recurring_desc}")
     
     # Get appointments from Outlook
-    busy_times, start_date, end_date = get_outlook_appointments(days_ahead=args.days, weekdays_only=True)
+    extended_lookhead = args.lookhead if args.recurring else None
+    busy_times, extended_busy_times, start_date, end_date, extended_end_date = get_outlook_appointments(
+        days_ahead=args.days, weekdays_only=True, extended_lookhead=extended_lookhead)
     
     if not start_date:
         print("Failed to retrieve calendar data.")
@@ -238,16 +350,22 @@ def main():
     # Suggest available times
     available_slots = suggest_available_times(
         busy_times, 
+        extended_busy_times,
         start_date, 
         end_date,
+        extended_end_date,
         work_start_hour=9,    # 9 AM
         work_end_hour=17,     # 5 PM
         meeting_duration_minutes=args.duration,
-        summary_mode=args.summary
+        summary_mode=args.summary,
+        check_recurring=args.recurring,
+        recurrence_pattern=args.pattern,
+        recurrence_count=args.count
     )
     
     if not args.summary:
-        print(f"\nFound {len(available_slots)} total available {args.duration}-minute slots over the next {args.days} weekdays.")
+        conflict_note = " (some may have recurring conflicts)" if args.recurring else ""
+        print(f"\nFound {len(available_slots)} total available {args.duration}-minute slots over the next {args.days} weekdays{conflict_note}.")
 
 if __name__ == "__main__":
     main()

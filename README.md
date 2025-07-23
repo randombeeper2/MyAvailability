@@ -1,8 +1,41 @@
-# Check for weekly recurring conflicts over next 3 months
-python script.py 60 -r -p weekly -l 90
+# Basic 30-minute meeting, next 5 weekdays
+python script.py 30 -d 5
 
-# Check for biweekly conflicts, limiting to 10 occurrences
-python script.py 30 -r -p biweekly -c 10
+# 1-hour meeting with summary view (blocks instead of individual slots)
+python script.py 60 -s
 
-# Summary mode with recurring conflict detection
-python script.py 60 -s -r
+# 45-minute daily recurring meeting, check 30 days ahead
+python script.py 45 -r -p daily -l 30
+
+# 90-minute weekly meeting, check next 6 months for conflicts
+python script.py 90 -r -p weekly -l 180
+
+# 2-hour monthly meeting, limit to checking first 8 occurrences
+python script.py 120 -r -p monthly -c 8
+
+# Quick 15-minute slot check for next 3 days
+python script.py 15 -d 3
+
+# Biweekly 1-hour meeting, check 12 weeks ahead
+python script.py 60 -r -p biweekly -l 84
+
+# Summary view with weekly recurring conflict check
+python script.py 60 -s -r -p weekly
+
+# Daily standup (15 min), check conflicts for next 4 weeks
+python script.py 15 -r -p daily -l 28 -c 20
+
+# Long 3-hour meeting block, summary view only
+python script.py 180 -s -d 10
+
+# Weekly team meeting, check exactly 10 occurrences
+python script.py 60 -r -p weekly -c 10
+
+# Monthly all-hands, check 1 year ahead
+python script.py 120 -r -p monthly -l 365
+
+# Quick biweekly check-in, next 2 months
+python script.py 30 -r -p biweekly -l 60
+
+# Find 2-hour blocks in next 2 weeks with no recurring conflicts
+python script.py 120 -s -r -d 10 -l 90

@@ -303,11 +303,11 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
 
 def main():
     parser = argparse.ArgumentParser(description="Find available meeting slots in your Outlook calendar")
-    parser.add_argument("duration", type=int, help="Meeting duration in minutes")
+    parser.add_argument("-u", "--duration", type=int, default=30, nargs="?", help="Meeting duration in minutes (default: 30)")
     parser.add_argument("-d", "--days", type=int, default=7, 
                        help="Number of weekdays to look ahead (default: 7)")
-    parser.add_argument("-s", "--summary", action="store_true",
-                       help="Summary mode: show available time blocks instead of individual slots")
+    parser.add_argument("-s", "--summary", action="store_true", default=True,
+                       help="Summary mode: show available time blocks instead of individual slots (default: True)")
     parser.add_argument("-r", "--recurring", action="store_true",
                        help="Check for recurring meeting conflicts")
     parser.add_argument("-p", "--pattern", choices=['daily', 'weekly', 'biweekly', 'monthly'], 

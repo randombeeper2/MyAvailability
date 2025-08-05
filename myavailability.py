@@ -303,8 +303,8 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
 
 def main():
     parser = argparse.ArgumentParser(description="Find available meeting slots in your Outlook calendar")
-    parser.add_argument("-u", "--duration", type=int, default=30, nargs="?", help="Meeting duration in minutes (default: 30)")
-    parser.add_argument("-d", "--days", type=int, default=7, 
+    parser.add_argument("-u", "--duration_of_meeting", type=int, default=30, nargs="?", help="Meeting duration in minutes (default: 30)")
+    parser.add_argument("-d", "--days_to_look_ahead", type=int, default=7, 
                        help="Number of weekdays to look ahead (default: 7)")
     parser.add_argument("-s", "--summary", action="store_true", default=True,
                        help="Summary mode: show available time blocks instead of individual slots (default: True)")
@@ -324,11 +324,11 @@ def main():
     args = parser.parse_args()
     
     # Validate arguments
-    if args.duration <= 0:
+    if args.duration_of_meeting <= 0:
         print("Error: Duration must be a positive number of minutes")
         sys.exit(1)
         
-    if args.days <= 0:
+    if args.days_to_look_ahead <= 0:
         print("Error: Days must be a positive number")
         sys.exit(1)
         
@@ -349,19 +349,19 @@ def main():
     mode_desc = "time blocks" if args.summary else "individual slots"
     recurring_desc = f" (checking {args.pattern} recurring conflicts)" if args.recurring else ""
     time_window = f" between {args.start_time}:00-{args.end_time}:00"
-    print(f"Looking for {args.duration}-minute meeting {mode_desc} over the next {args.days} weekdays{time_window}{recurring_desc}")
+    print(f"Looking for {args.duration_of_meeting}-minute meeting {mode_desc} over the next {args.days_to_look_ahead} weekdays{time_window}{recurring_desc}")
     
     # Get appointments from Outlook
     extended_lookhead = args.lookhead if args.recurring else None
     busy_times, extended_busy_times, start_date, end_date, extended_end_date = get_outlook_appointments(
-        days_ahead=args.days, weekdays_only=True, extended_lookhead=extended_lookhead)
+        days_ahead=args.days_to_look_ahead, weekdays_only=True, extended_lookhead=extended_lookhead)
     
     if not start_date:
         print("Failed to retrieve calendar data.")
         return
     
     if not busy_times:
-        print(f"\nNo appointments found in the next {args.days} weekdays!")
+        print(f"\nNo appointments found in the next {args.days_to_look_ahead} weekdays!")
         print("Your calendar appears to be completely free.")
     
     # Suggest available times
@@ -373,7 +373,7 @@ def main():
         extended_end_date,
         work_start_hour=args.start_time,
         work_end_hour=args.end_time,
-        meeting_duration_minutes=args.duration,
+        meeting_duration_minutes=args.duration_of_meeting,
         summary_mode=args.summary,
         check_recurring=args.recurring,
         recurrence_pattern=args.pattern,
@@ -382,7 +382,7 @@ def main():
     
     if not args.summary:
         conflict_note = " (some may have recurring conflicts)" if args.recurring else ""
-        print(f"\nFound {len(available_slots)} total available {args.duration}-minute slots over the next {args.days} weekdays{conflict_note}.")
+        print(f"\nFound {len(available_slots)} total available {args.duration_of_meeting}-minute slots over the next {args.days_to_look_ahead} weekdays{conflict_note}.")
 
 if __name__ == "__main__":
     main()

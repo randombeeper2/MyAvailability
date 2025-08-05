@@ -52,6 +52,9 @@ python MyAvailability.py -u 60 -r -p biweekly --start-time 8 --end-time 10
 # Mid-morning slots (9 AM - 11 AM), biweekly recurring
 python MyAvailability.py -r -p biweekly --start-time 9 --end-time 11
 
+# Mid-morning slots (9 AM - 11 AM), biweekly recurring, show only slots without conflicts
+python MyAvailability.py -r -p biweekly --start-time 9 --end-time 11 -f
+
 # Afternoon slots only (1 PM - 5 PM), biweekly recurring
 python MyAvailability.py -u 60 -r -p biweekly --start-time 13 --end-time 17
 

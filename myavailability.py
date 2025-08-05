@@ -148,7 +148,8 @@ def check_recurring_conflicts(slot_time, meeting_duration, extended_busy_times,
 def suggest_available_times(busy_times, extended_busy_times, start_date, end_date, extended_end_date,
                           work_start_hour=8, work_end_hour=17, 
                           meeting_duration_minutes=60, summary_mode=False,
-                          check_recurring=False, recurrence_pattern='weekly', recurrence_count=None):
+                          check_recurring=False, recurrence_pattern='weekly', recurrence_count=None,
+                          free_only=False):
     """
     Suggest available time slots based on busy times, with optional recurring conflict checking
     """
@@ -257,6 +258,7 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
                 for block_start, block_end in available_blocks:
                     duration_minutes = int((block_end - block_start).total_seconds() / 60)
                     conflict_info = ""
+                    conflicts = []
                     if check_recurring:
                         conflicts = check_recurring_conflicts(
                             block_start, meeting_duration, extended_busy_times,
@@ -264,7 +266,10 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
                         )
                         if conflicts:
                             conflict_info = f" ⚠️ RECURRING CONFLICTS: {len(conflicts)} future occurrences"
-                    
+                        else:
+                            conflict_info = " ✓ No recurring conflicts"
+                    if free_only and conflicts:
+                        continue
                     print(f"  ✓ {block_start.strftime('%I:%M %p')} - {block_end.strftime('%I:%M %p')} ({duration_minutes} min available){conflict_info}")
             else:
                 print("  No available blocks found")
@@ -274,7 +279,7 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
                 for slot in slots_to_show:
                     end_time = slot + meeting_duration
                     conflict_info = ""
-                    
+                    conflicts = []
                     if check_recurring:
                         conflicts = check_recurring_conflicts(
                             slot, meeting_duration, extended_busy_times,
@@ -282,13 +287,13 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
                         )
                         if conflicts:
                             conflict_info = f" ⚠️ {len(conflicts)} recurring conflicts"
-                            # Show first conflict detail
                             first_conflict = conflicts[0]
                             conflict_date = first_conflict['occurrence_date'].strftime('%m/%d')
                             conflict_info += f" (first: {conflict_date})"
                         else:
                             conflict_info = " ✓ No recurring conflicts"
-                    
+                    if free_only and conflicts:
+                        continue
                     print(f"  ✓ {slot.strftime('%I:%M %p')} - {end_time.strftime('%I:%M %p')}{conflict_info}")
                 
                 if not check_recurring and len(available_today) > 6:
@@ -306,7 +311,7 @@ def main():
     parser.add_argument("-u", "--duration_of_meeting", type=int, default=30, nargs="?", help="Meeting duration in minutes (default: 30)")
     parser.add_argument("-d", "--days_to_look_ahead", type=int, default=7, 
                        help="Number of weekdays to look ahead (default: 7)")
-    parser.add_argument("-s", "--summary", action="store_true", default=True,
+    parser.add_argument("-s", "--summary", action="store_true",
                        help="Summary mode: show available time blocks instead of individual slots (default: True)")
     parser.add_argument("-r", "--recurring", action="store_true",
                        help="Check for recurring meeting conflicts")
@@ -320,6 +325,7 @@ def main():
                        help="Start of time window (hour in 24-hour format, default: 8)")
     parser.add_argument("--end-time", type=int, default=17,
                        help="End of time window (hour in 24-hour format, default: 17)")
+    parser.add_argument("-f", "--free", action="store_true", help="Only show times with no recurring conflicts (use with -r)")
     
     args = parser.parse_args()
     
@@ -377,7 +383,8 @@ def main():
         summary_mode=args.summary,
         check_recurring=args.recurring,
         recurrence_pattern=args.pattern,
-        recurrence_count=args.count
+        recurrence_count=args.count,
+        free_only=args.free
     )
     
     if not args.summary:

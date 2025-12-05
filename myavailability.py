@@ -183,8 +183,17 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
         day_busy_times = [(start, end) for start, end in busy_times 
                          if start.date() == current_date.date()]
         
-        # Sort by start time
+        # Sort by start time and merge overlapping intervals
         day_busy_times.sort(key=lambda x: x[0])
+        if day_busy_times:
+            merged = []
+            for start, end in day_busy_times:
+                if merged and start <= merged[-1][1]:
+                    # Overlap or adjacent - merge with the last interval
+                    merged[-1] = (merged[-1][0], max(merged[-1][1], end))
+                else:
+                    merged.append((start, end))
+            day_busy_times = merged
         
         # Check for availability throughout the work day
         work_start = current_date.replace(hour=work_start_hour, minute=0, second=0, microsecond=0)
@@ -201,55 +210,66 @@ def suggest_available_times(busy_times, extended_busy_times, start_date, end_dat
             else:
                 current_time = work_start
                 while current_time + meeting_duration <= work_end:
-                    available_today.append(current_time)
+                    # Only allow slots within work hours
+                    if current_time >= work_start and (current_time + meeting_duration) <= work_end:
+                        available_today.append(current_time)
                     current_time += timedelta(minutes=30)  # 30-minute intervals
         else:
             # Check before first appointment
             first_appointment_start = day_busy_times[0][0]
             if work_start + meeting_duration <= first_appointment_start:
                 if summary_mode:
-                    available_blocks.append((work_start, first_appointment_start))
+                    block_start = max(work_start, work_start)
+                    block_end = min(first_appointment_start, work_end)
+                    if block_end - block_start >= meeting_duration:
+                        available_blocks.append((block_start, block_end))
                 else:
                     current_time = work_start
                     while current_time + meeting_duration <= first_appointment_start:
-                        available_today.append(current_time)
+                        if current_time >= work_start and (current_time + meeting_duration) <= work_end:
+                            available_today.append(current_time)
                         current_time += timedelta(minutes=30)
             
             # Check gaps between appointments
             for i in range(len(day_busy_times) - 1):
                 gap_start = day_busy_times[i][1]  # End of current appointment
                 gap_end = day_busy_times[i + 1][0]  # Start of next appointment
-                
                 if gap_end - gap_start >= meeting_duration:
                     if summary_mode:
-                        available_blocks.append((gap_start, gap_end))
+                        block_start = max(gap_start, work_start)
+                        block_end = min(gap_end, work_end)
+                        if block_end - block_start >= meeting_duration:
+                            available_blocks.append((block_start, block_end))
                     else:
-                        current_time = gap_start
+                        current_time = max(gap_start, work_start)
                         # Round up to next 30-minute mark
                         if current_time.minute % 30 != 0:
                             minutes_to_add = 30 - (current_time.minute % 30)
                             current_time += timedelta(minutes=minutes_to_add)
                             current_time = current_time.replace(second=0, microsecond=0)
-                        
-                        while current_time + meeting_duration <= gap_end:
-                            available_today.append(current_time)
+                        while current_time + meeting_duration <= min(gap_end, work_end):
+                            if current_time >= work_start and (current_time + meeting_duration) <= work_end:
+                                available_today.append(current_time)
                             current_time += timedelta(minutes=30)
             
             # Check after last appointment
             last_appointment_end = day_busy_times[-1][1]
             if last_appointment_end + meeting_duration <= work_end:
                 if summary_mode:
-                    available_blocks.append((last_appointment_end, work_end))
+                    block_start = max(last_appointment_end, work_start)
+                    block_end = work_end
+                    if block_end - block_start >= meeting_duration:
+                        available_blocks.append((block_start, block_end))
                 else:
-                    current_time = last_appointment_end
+                    current_time = max(last_appointment_end, work_start)
                     # Round up to next 30-minute mark
                     if current_time.minute % 30 != 0:
                         minutes_to_add = 30 - (current_time.minute % 30)
                         current_time += timedelta(minutes=minutes_to_add)
                         current_time = current_time.replace(second=0, microsecond=0)
-                    
                     while current_time + meeting_duration <= work_end:
-                        available_today.append(current_time)
+                        if current_time >= work_start and (current_time + meeting_duration) <= work_end:
+                            available_today.append(current_time)
                         current_time += timedelta(minutes=30)
         
         # Display results for today with recurring conflict checking
